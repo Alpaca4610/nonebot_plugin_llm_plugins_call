@@ -260,23 +260,35 @@ async def _(bot: Bot, event: MessageEvent, msg: Message = CommandArg()):
                 func1_args = response_.choices[0].message.tool_calls[0].function.arguments
                 data = json.loads(func1_args)
                 func1_args = data["command"]
-                logger.info("构造的命令为" + func1_args)
-
-                # logger.info("机器人回复"+ response.choices[0].message.content)
 
                 new_event = copy.deepcopy(event)
 
                 if func1_args and func1_args.startswith('@'):
-                    func1_args = func1_args[1:]
+                    func1_args = func1_args[1:].lstrip()
                     new_event.to_me = True
                 else:
                     new_event.to_me = False
 
+                # 配置了命令前缀时，LLM 构造的 Command 往往漏掉前缀，导致无法触发目标插件。
+                if (
+                    prefix
+                    and func1_args
+                    and not func1_args.startswith(prefix)
+                ):
+                    func1_args = f"{prefix}{func1_args}"
+
+                logger.info("构造的命令为" + func1_args)
+
                 # logger.info(event.get_message)
 
                 # new_event.message_id = None
-                new_event.message_seq = None
-                new_event.real_seq = None
+                # OneBot GroupMessageEvent 不一定有 message_seq/real_seq；用安全写入避免 AttributeError
+                for _seq_attr in ("message_seq", "real_seq"):
+                    if hasattr(new_event, _seq_attr):
+                        try:
+                            setattr(new_event, _seq_attr, None)
+                        except Exception:
+                            pass
 
                 for seg in new_event.message:
                     if seg.is_text():
